@@ -20,19 +20,20 @@ logger = logging.getLogger("agrimitra")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    settings = get_settings()
-    service = ModelService(settings.model_checkpoint_path, settings.confidence_threshold)
-    try:
-        service.load()  # loaded once at startup, reused for every request
-    except FileNotFoundError as exc:
-        logger.warning("%s", exc)
-    except Exception:
-        logger.exception("Model checkpoint could not be loaded")
-    app.state.model_service = service
+    if not hasattr(app.state, "model_service") or app.state.model_service is None:
+        settings = get_settings()
+        service = ModelService(settings.model_checkpoint_path, settings.confidence_threshold)
+        try:
+            service.load()  # loaded once at startup, reused for every request
+        except FileNotFoundError as exc:
+            logger.warning("%s", exc)
+        except Exception:
+            logger.exception("Model checkpoint could not be loaded")
+        app.state.model_service = service
     yield
 
 
-app = FastAPI(title="AgriMitra AI API", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="AgriMitra AI API", version="1.0.0", lifespan=lifespan)
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
@@ -43,6 +44,17 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type"],
 )
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["X-XSS-Protection"] = "1; mode=block"
+    response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    return response
 
 
 @app.exception_handler(RequestValidationError)
@@ -62,8 +74,14 @@ async def unhandled_handler(request: Request, exc: Exception):
 
 
 @app.get("/health")
+@app.get("/api/health")
 async def health(request: Request):
-    return {"status": "ok", "model_loaded": request.app.state.model_service.is_loaded}
+    return {
+        "status": "healthy",
+        "service": "AgriMitra AI API",
+        "version": "1.0.0",
+        "model_loaded": getattr(request.app.state, "model_service", None) is not None and request.app.state.model_service.is_loaded,
+    }
 
 
 for router in (prediction.router, assistant.router, farmer.router, detections.router, reports.router):

@@ -6,3 +6,7 @@ __pycache__/
 .env.local
 backend/.env
 frontend/.env.local
+.pytest_cache/
+*.pth
+.venv/
+venv/
