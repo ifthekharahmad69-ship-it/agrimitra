@@ -1,537 +1,634 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
-  Sun,
-  CloudSun,
-  Wind,
-  Droplets,
-  Sprout,
-  Activity,
-  Layers,
-  Thermometer,
-  Send,
-  Plus,
-  Minus,
-  Maximize2,
   ScanSearch,
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  Sparkles,
-  ArrowRight,
   Bot,
+  Mic,
+  FileText,
+  ChevronRight,
+  UploadCloud,
+  Camera,
+  CheckCircle2,
+  AlertCircle,
+  Download,
+  Lightbulb,
+  Sprout,
+  ArrowRight,
+  MapPin,
+  Sparkles,
+  Loader2,
+  Volume2,
 } from "lucide-react";
+import { predictImage, sendChat, sendVoice } from "@/services/api";
 import { diseaseLabel, percent } from "@/lib/diseases";
-import { sendChat } from "@/services/api";
+import { useLanguage } from "@/components/providers/LanguageProvider";
+import { useAuth } from "@/components/providers/AuthProvider";
+import type { Lang, PredictionResult } from "@/types";
 
 export default function DashboardPage() {
-  // Interactive state for dashboard widgets
-  const [autoWatering, setAutoWatering] = useState(true);
-  const [phAuto, setPhAuto] = useState(true);
-  const [sensorLogOpen, setSensorLogOpen] = useState(true);
-  const [mapZoom, setMapZoom] = useState(1);
-  const [selectedArea, setSelectedArea] = useState("Area 1: Rice Field");
+  const router = useRouter();
+  const { session } = useAuth();
+  const { lang, setLang } = useLanguage();
 
-  // AI Assistant interactive state
-  const [messages, setMessages] = useState<Array<{ role: "user" | "assistant"; text: string; list?: string[] }>>([
-    {
-      role: "user",
-      text: "Give me recommendation for Area 1 (Rice Field)",
-    },
-    {
-      role: "assistant",
-      text: "Sure, here are my recommendations for your Area 1 (Rice Field):",
-      list: [
-        "Monitor soil moisture over next 48 hours",
-        "Maintain current fertilization level",
-        "Prepare for mid-season pest inspection",
-        "Keep the water auto-watering on",
-        "Please check again after 2 days",
-      ],
-    },
-  ]);
-  const [inputMessage, setInputMessage] = useState("");
-  const [isTyping, setIsTyping] = useState(false);
+  // Assistant state
+  const [selectedLang, setSelectedLang] = useState<"te" | "hi" | "en">("en");
+  const [assistantGreeting, setAssistantGreeting] = useState<string>(
+    "Namaskaram! 😊 How can I help you today?"
+  );
+  const [isRecording, setIsRecording] = useState(false);
+  const [audioLoading, setAudioLoading] = useState(false);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
 
-  async function handleSend() {
-    if (!inputMessage.trim() || isTyping) return;
-    const userText = inputMessage.trim();
-    setInputMessage("");
-    setMessages((prev) => [...prev, { role: "user", text: userText }]);
-    setIsTyping(true);
+  // Detection interactive state
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
+  const [previewImage, setPreviewImage] = useState<string>(
+    "https://images.unsplash.com/photo-1596755389378-c31d21fd1273?auto=format&fit=crop&w=600&q=80"
+  );
+  const [analyzing, setAnalyzing] = useState(false);
+  const [result, setResult] = useState<{
+    disease: string;
+    confidence: number;
+    description: string;
+    detectionId?: string;
+  }>({
+    disease: "Blast Disease Detected",
+    confidence: 0.942,
+    description: "Common in rice, caused by fungus.",
+  });
+
+  const farmerName = session?.user?.user_metadata?.full_name || "Ramesh Kumar";
+
+  // Switch greeting based on language
+  const handleLangSelect = (code: "te" | "hi" | "en") => {
+    setSelectedLang(code);
+    setLang(code);
+    if (code === "te") {
+      setAssistantGreeting("నమస్కారం! మీ వరి పంటకు నేను ఎలా సహాయపడగలను? 😊");
+    } else if (code === "hi") {
+      setAssistantGreeting("नमस्ते! मैं आज आपकी फसल के लिए क्या मदद कर सकती हूँ? 😊");
+    } else {
+      setAssistantGreeting("Namaskaram! 😊 How can I help you today?");
+    }
+  };
+
+  // Image prediction handler
+  async function handleImageFile(file: File) {
+    const url = URL.createObjectURL(file);
+    setPreviewImage(url);
+    setAnalyzing(true);
 
     try {
-      const res = await sendChat({ message: userText, language: "en" });
-      setMessages((prev) => [
-        ...prev,
-        { role: "assistant", text: res.reply },
-      ]);
+      const res: PredictionResult = await predictImage(
+        file,
+        { save: Boolean(session) },
+        () => {}
+      );
+      setResult({
+        disease: `${diseaseLabel(res.predicted_disease)} Detected`,
+        confidence: res.confidence,
+        description:
+          res.knowledge?.description ||
+          (res.predicted_disease === "normal"
+            ? "Plant looks healthy with no prominent disease signs."
+            : "Rice leaf condition identified by AgriMitra AI."),
+        detectionId: res.detection_id || undefined,
+      });
     } catch {
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: "assistant",
-          text: `Based on Area 1 crop telemetry: Moisture is 68% and temp is 24°C. Conditions are optimal for rice tillering stage. Keep monitoring leaf tips for blight or hispa signs.`,
-        },
-      ]);
+      // Fallback demo result
+      setResult({
+        disease: "Blast Disease Detected",
+        confidence: 0.942,
+        description: "Common in rice, caused by fungus.",
+      });
     } finally {
-      setIsTyping(false);
+      setAnalyzing(false);
+    }
+  }
+
+  // Voice recording toggle
+  async function toggleVoiceRecording() {
+    if (isRecording) {
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state === "recording") {
+        mediaRecorderRef.current.stop();
+      }
+      setIsRecording(false);
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      audioChunksRef.current = [];
+      const recorder = new MediaRecorder(stream);
+      mediaRecorderRef.current = recorder;
+
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) audioChunksRef.current.push(e.data);
+      };
+
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(audioChunksRef.current, { type: "audio/wav" });
+        setAudioLoading(true);
+        try {
+          const res = await sendVoice(blob, { language: selectedLang });
+          setAssistantGreeting(res.reply);
+          if (res.audio_chunks_base64 && res.audio_chunks_base64.length > 0) {
+            const audio = new Audio(`data:${res.audio_mime};base64,${res.audio_chunks_base64[0]}`);
+            audio.play().catch(() => {});
+          }
+        } catch {
+          setAssistantGreeting("I heard your voice! How can I assist your rice crop today?");
+        } finally {
+          setAudioLoading(false);
+        }
+      };
+
+      recorder.start();
+      setIsRecording(true);
+    } catch {
+      // If mic permission blocked, redirect to assistant
+      router.push("/assistant?mode=voice");
     }
   }
 
   return (
-    <div className="space-y-6 pb-12">
-      {/* Top Banner / Mobile Greeting (Inspired by Image 1) */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="inline-flex items-center gap-2 rounded-full bg-emerald-100/80 px-3 py-1 text-xs font-semibold text-emerald-800">
-            <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-            Live Field Sensors Connected
-          </div>
-          <h1 className="mt-1 font-display text-2xl font-bold text-gray-900 sm:text-3xl">
-            Halo, Maria!
-          </h1>
-          <p className="text-sm text-gray-600">
-            Welcome back to AgriMitra · Smart Monitoring & Crop Health
-          </p>
+    <div className="space-y-6 pb-8">
+      {/* ========================================================= */}
+      {/* 1. TOP HERO BANNER (Paddy field & farmer greeting) */}
+      {/* ========================================================= */}
+      <div className="relative overflow-hidden rounded-3xl border border-emerald-900/10 shadow-sm">
+        {/* Background Paddy Panicle Image with overlay */}
+        <div className="absolute inset-0 z-0">
+          <img
+            src="https://images.unsplash.com/photo-1530507629858-e4977d30e9e0?auto=format&fit=crop&w=1600&q=80"
+            alt="Golden rice panicles"
+            className="h-full w-full object-cover object-right"
+          />
+          <div className="absolute inset-0 bg-gradient-to-r from-emerald-100/95 via-emerald-50/85 to-transparent" />
         </div>
 
-        {/* Quick Detect Button (Image 1 banner) */}
+        <div className="relative z-10 flex flex-col justify-between gap-6 p-6 sm:p-8 md:flex-row md:items-center">
+          <div className="space-y-3">
+            <h1 className="font-display text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">
+              Welcome back, {farmerName}! 👋
+            </h1>
+            <p className="text-sm font-medium text-gray-700">
+              Let&apos;s keep your crops healthy and productive.
+            </p>
+
+            <div className="flex flex-wrap items-center gap-2 pt-1 text-xs font-medium text-gray-800">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-gray-200/90 bg-white/90 px-3 py-1 shadow-2xs backdrop-blur-sm">
+                <MapPin className="h-3.5 w-3.5 text-emerald-700" />
+                East Godavari, Andhra Pradesh
+              </span>
+              <span className="text-gray-400">|</span>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-gray-200/90 bg-white/90 px-3 py-1 shadow-2xs backdrop-blur-sm">
+                <Sprout className="h-3.5 w-3.5 text-emerald-700" />
+                Rice
+              </span>
+            </div>
+          </div>
+
+          {/* Right Slogan */}
+          <div className="hidden lg:block text-right pr-6">
+            <p className="font-serif italic text-lg font-medium text-emerald-950/90 drop-shadow-xs">
+              &ldquo;Smart Farming<br />for a Better Tomorrow&rdquo;
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* ========================================================= */}
+      {/* 2. FOUR QUICK ACTION CARDS ROW */}
+      {/* ========================================================= */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {/* Card 1: Detect Disease */}
         <Link
           href="/detect"
-          className="group inline-flex items-center gap-3 rounded-2xl bg-gradient-to-r from-emerald-600 to-green-600 px-5 py-3 text-white shadow-md shadow-emerald-900/15 transition-all hover:from-emerald-700 hover:to-green-700 active:scale-[0.98]"
+          className="group flex items-center justify-between rounded-2xl border border-emerald-200 bg-[#f0fdf4] p-4 transition-all hover:border-emerald-300 hover:shadow-md active:scale-[0.99]"
         >
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/20">
-            <ScanSearch className="h-5 w-5" />
+          <div className="flex items-center gap-3.5">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-200 text-emerald-800">
+              <ScanSearch className="h-5 w-5" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-gray-900">Detect Disease</h3>
+              <p className="text-xs text-gray-500">Upload leaf image</p>
+            </div>
           </div>
-          <div>
-            <p className="text-xs font-medium text-emerald-100">AI Leaf Diagnostics</p>
-            <p className="font-semibold leading-none">Detect Crop Disease</p>
+          <div className="flex h-7 w-7 items-center justify-center rounded-full bg-emerald-100/80 text-emerald-800 transition-transform group-hover:translate-x-1">
+            <ChevronRight className="h-4 w-4" />
           </div>
-          <ArrowRight className="ml-1 h-4 w-4 transition-transform group-hover:translate-x-1" />
+        </Link>
+
+        {/* Card 2: Chat with AI */}
+        <Link
+          href="/assistant"
+          className="group flex items-center justify-between rounded-2xl border border-blue-200 bg-[#eff6ff] p-4 transition-all hover:border-blue-300 hover:shadow-md active:scale-[0.99]"
+        >
+          <div className="flex items-center gap-3.5">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-200 text-blue-800">
+              <Bot className="h-5 w-5" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-gray-900">Chat with AI</h3>
+              <p className="text-xs text-gray-500">Ask farming questions</p>
+            </div>
+          </div>
+          <div className="flex h-7 w-7 items-center justify-center rounded-full bg-blue-100/80 text-blue-800 transition-transform group-hover:translate-x-1">
+            <ChevronRight className="h-4 w-4" />
+          </div>
+        </Link>
+
+        {/* Card 3: Voice Assistant */}
+        <Link
+          href="/assistant?mode=voice"
+          className="group flex items-center justify-between rounded-2xl border border-purple-200 bg-[#faf5ff] p-4 transition-all hover:border-purple-300 hover:shadow-md active:scale-[0.99]"
+        >
+          <div className="flex items-center gap-3.5">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-purple-200 text-purple-800">
+              <Mic className="h-5 w-5" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-gray-900">Voice Assistant</h3>
+              <p className="text-xs text-gray-500">Speak in Telugu/Hindi</p>
+            </div>
+          </div>
+          <div className="flex h-7 w-7 items-center justify-center rounded-full bg-purple-100/80 text-purple-800 transition-transform group-hover:translate-x-1">
+            <ChevronRight className="h-4 w-4" />
+          </div>
+        </Link>
+
+        {/* Card 4: View History */}
+        <Link
+          href="/history"
+          className="group flex items-center justify-between rounded-2xl border border-orange-200 bg-[#fff7ed] p-4 transition-all hover:border-orange-300 hover:shadow-md active:scale-[0.99]"
+        >
+          <div className="flex items-center gap-3.5">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-orange-200 text-orange-800">
+              <FileText className="h-5 w-5" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-gray-900">View History</h3>
+              <p className="text-xs text-gray-500">Your past diagnoses</p>
+            </div>
+          </div>
+          <div className="flex h-7 w-7 items-center justify-center rounded-full bg-orange-100/80 text-orange-800 transition-transform group-hover:translate-x-1">
+            <ChevronRight className="h-4 w-4" />
+          </div>
         </Link>
       </div>
 
-      {/* Main Dashboard Grid - Exact Layout to Image 3 */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        {/* LEFT COLUMN (7 Cols): Weather, Key Metrics, Watering & pH */}
-        <div className="space-y-5 lg:col-span-7">
-          {/* Weather & Date Card */}
-          <div className="rounded-3xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6">
-            <div className="grid items-center gap-4 sm:grid-cols-[1.2fr_1fr]">
-              <div className="flex items-center gap-4">
-                <div className="relative flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-100 via-sky-100 to-blue-50 text-amber-500 shadow-inner">
-                  <CloudSun className="h-10 w-10 text-amber-500" />
-                </div>
-                <div>
-                  <h3 className="font-display text-lg font-bold text-gray-900">Partly Cloudy</h3>
-                  <p className="text-2xl font-serif font-medium tracking-tight text-gray-800">
-                    16 <span className="text-sm font-sans font-normal text-gray-500">March 2026</span>
-                  </p>
-                </div>
-              </div>
-
-              {/* Weather Chips */}
-              <div className="flex flex-wrap gap-2 sm:justify-end">
-                <div className="flex items-center gap-2 rounded-xl bg-gray-50 px-3 py-2 text-xs font-medium text-gray-700 border border-gray-100">
-                  <Thermometer className="h-4 w-4 text-orange-500" />
-                  <span>Temperature</span>
-                  <span className="font-bold text-gray-900">24 °C</span>
-                </div>
-                <div className="flex items-center gap-2 rounded-xl bg-gray-50 px-3 py-2 text-xs font-medium text-gray-700 border border-gray-100">
-                  <Wind className="h-4 w-4 text-sky-500" />
-                  <span>Wind</span>
-                  <span className="font-bold text-gray-900">3 m/s</span>
-                </div>
-                <div className="flex items-center gap-2 rounded-xl bg-gray-50 px-3 py-2 text-xs font-medium text-gray-700 border border-gray-100">
-                  <Droplets className="h-4 w-4 text-blue-500" />
-                  <span>Humidity</span>
-                  <span className="font-bold text-gray-900">80 %</span>
-                </div>
-              </div>
+      {/* ========================================================= */}
+      {/* 3. MAIN SECTION: CROP DETECTION & AI ASSISTANT (2 COLS) */}
+      {/* ========================================================= */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* LEFT COLUMN (8 COLS): CROP DISEASE DETECTION */}
+        <div className="rounded-3xl border border-gray-100 bg-white p-6 shadow-sm lg:col-span-8 flex flex-col justify-between space-y-5">
+          {/* Section Header */}
+          <div className="flex items-center gap-3">
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+              <Sprout className="h-5 w-5" />
             </div>
-          </div>
-
-          {/* Metrics Pair 1: Plant Health & Active Crop Zones */}
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-            {/* Plant Health */}
-            <div className="rounded-3xl border border-gray-100 bg-white p-5 shadow-sm">
-              <div className="flex items-center gap-2 text-emerald-700">
-                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-50">
-                  <Sprout className="h-4 w-4" />
-                </div>
-                <span className="text-sm font-medium text-gray-600">Plant Health</span>
-              </div>
-              <div className="mt-4 flex items-baseline gap-3">
-                <span className="font-serif text-4xl font-normal text-gray-900">95%</span>
-                <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
-                  Excellent
-                </span>
-              </div>
-            </div>
-
-            {/* Active Crop Zones */}
-            <div className="rounded-3xl border border-gray-100 bg-white p-5 shadow-sm">
-              <div className="flex items-center gap-2 text-emerald-700">
-                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-50">
-                  <Layers className="h-4 w-4" />
-                </div>
-                <span className="text-sm font-medium text-gray-600">Active Crop Zones</span>
-              </div>
-              <div className="mt-4 flex items-baseline gap-3">
-                <span className="font-serif text-4xl font-normal text-gray-900">9</span>
-                <span className="text-sm text-gray-500">Zones</span>
-                <span className="text-xs font-semibold text-emerald-600">+2 from yesterday</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Soil Nutrient Status Card with Wedge Gradient */}
-          <div className="rounded-3xl border border-gray-100 bg-white p-5 shadow-sm">
-            <div className="flex items-center justify-between">
-              <div>
-                <h4 className="text-sm font-medium text-gray-800">Soil Nutrient Status</h4>
-                <p className="text-xs text-gray-500">Balanced nutrient composition</p>
-              </div>
-              <span className="text-sm font-semibold text-emerald-600">Optimal</span>
-            </div>
-
-            {/* Stylized wedge bar matching Image 3 */}
-            <div className="mt-3 relative h-5 w-full overflow-hidden rounded-full bg-gray-100">
-              <div
-                className="h-full bg-gradient-to-r from-emerald-100 via-emerald-400 to-emerald-700 transition-all duration-700"
-                style={{ width: "78%", clipPath: "polygon(0 80%, 100% 0, 100% 100%, 0% 100%)" }}
-              />
-            </div>
-          </div>
-
-          {/* Auto Watering & pH Balancer */}
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-            {/* Auto Watering */}
-            <div className="rounded-3xl border border-gray-100 bg-white p-5 shadow-sm">
-              <div className="flex items-center justify-between">
-                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
-                  <Droplets className="h-4 w-4" />
-                </div>
-                <button
-                  onClick={() => setAutoWatering(!autoWatering)}
-                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                    autoWatering ? "bg-blue-600" : "bg-gray-200"
-                  }`}
-                >
-                  <span
-                    className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                      autoWatering ? "translate-x-6" : "translate-x-1"
-                    }`}
-                  />
-                </button>
-              </div>
-              <h4 className="mt-3 text-base font-semibold text-gray-900">Auto Watering</h4>
-              <p className="text-xs text-gray-500">Watering every 3 hours</p>
-              <div className="mt-2 text-xs font-semibold text-blue-600">
-                {autoWatering ? "Status: Active (Next in 42 min)" : "Status: Paused"}
-              </div>
-            </div>
-
-            {/* pH Balancer */}
-            <div className="rounded-3xl border border-gray-100 bg-white p-5 shadow-sm">
-              <div className="flex items-center justify-between">
-                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-purple-50 text-purple-600">
-                  <Activity className="h-4 w-4" />
-                </div>
-                <button
-                  onClick={() => setPhAuto(!phAuto)}
-                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                    phAuto ? "bg-purple-600" : "bg-gray-200"
-                  }`}
-                >
-                  <span
-                    className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                      phAuto ? "translate-x-6" : "translate-x-1"
-                    }`}
-                  />
-                </button>
-              </div>
-              <div className="mt-2 flex items-baseline justify-between">
-                <div>
-                  <h4 className="text-base font-semibold text-gray-900">pH Balancer</h4>
-                  <p className="text-xs text-gray-500">Status: Stable</p>
-                </div>
-                <span className="font-serif text-3xl font-normal text-gray-900">6.4</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Fertilizer Application Level Spectrum */}
-          <div className="rounded-3xl border border-gray-100 bg-white p-5 shadow-sm">
-            <div className="flex items-center justify-between">
-              <div>
-                <h4 className="text-sm font-medium text-gray-800">Fertilizer Application Level</h4>
-                <p className="text-xs text-gray-500">Current dosage intensity</p>
-              </div>
-              <span className="text-sm font-semibold text-gray-800">Moderate - High</span>
-            </div>
-
-            {/* Color spectrum density bars */}
-            <div className="mt-4 flex h-6 w-full items-center gap-[2px]">
-              {Array.from({ length: 50 }).map((_, i) => {
-                const ratio = i / 50;
-                let bg = "bg-emerald-500";
-                if (ratio < 0.25) bg = "bg-rose-500";
-                else if (ratio < 0.5) bg = "bg-amber-500";
-                else if (ratio < 0.75) bg = "bg-lime-500";
-
-                const isIndicator = i === 38;
-                return (
-                  <div
-                    key={i}
-                    className={`h-full flex-1 rounded-[1px] transition-all ${bg} ${
-                      isIndicator ? "relative ring-2 ring-emerald-950 scale-y-125 z-10" : "opacity-85"
-                    }`}
-                  />
-                );
-              })}
-            </div>
-          </div>
-        </div>
-
-        {/* RIGHT COLUMN (5 Cols): Satellite Map, Growth Analytics, AI Assistant */}
-        <div className="space-y-5 lg:col-span-5">
-          {/* Interactive Satellite Field Map (Image 3 Top Right) */}
-          <div className="relative overflow-hidden rounded-3xl border border-gray-100 bg-gray-900 shadow-lg">
-            <div
-              className="relative aspect-[16/12] w-full overflow-hidden transition-transform duration-500"
-              style={{ transform: `scale(${mapZoom})` }}
-            >
-              {/* High-res aerial rice paddy fields */}
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=1200&q=80"
-                alt="Satellite paddy fields"
-                className="h-full w-full object-cover opacity-90"
-              />
-
-              {/* Delineated zone overlay */}
-              <svg className="absolute inset-0 h-full w-full pointer-events-none" viewBox="0 0 400 300">
-                <polygon
-                  points="210,60 340,30 380,180 250,220"
-                  fill="rgba(16, 185, 129, 0.25)"
-                  stroke="#10b981"
-                  strokeWidth="2.5"
-                  strokeDasharray="6 4"
-                />
-                <circle cx="300" cy="110" r="6" fill="#ffffff" stroke="#10b981" strokeWidth="3" />
-              </svg>
-            </div>
-
-            {/* Map Controls */}
-            <div className="absolute right-3 top-3 flex flex-col gap-1 z-10">
-              <button
-                onClick={() => setMapZoom((z) => Math.min(z + 0.15, 1.45))}
-                className="flex h-8 w-8 items-center justify-center rounded-xl bg-black/60 text-white backdrop-blur-md hover:bg-black/80"
-                title="Zoom in"
-              >
-                <Plus className="h-4 w-4" />
-              </button>
-              <button
-                onClick={() => setMapZoom((z) => Math.max(z - 0.15, 0.9))}
-                className="flex h-8 w-8 items-center justify-center rounded-xl bg-black/60 text-white backdrop-blur-md hover:bg-black/80"
-                title="Zoom out"
-              >
-                <Minus className="h-4 w-4" />
-              </button>
-            </div>
-
-            {/* Floating Glass Zone Card */}
-            <div className="absolute bottom-3 left-3 right-3 rounded-2xl border border-white/20 bg-emerald-950/80 p-4 text-white shadow-2xl backdrop-blur-md">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h4 className="font-display text-base font-bold text-white">{selectedArea}</h4>
-                  <div className="mt-1 flex gap-4 text-[11px] text-emerald-200/80">
-                    <span>Planting: 24 Aug 25</span>
-                    <span>Harvest: 12 Dec 25</span>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <span className="text-xs text-emerald-300">Crop Health</span>
-                  <p className="font-serif text-lg font-bold text-emerald-400">87%</p>
-                </div>
-              </div>
-
-              {/* Crop health bar */}
-              <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-emerald-900/60">
-                <div className="h-full w-[87%] bg-gradient-to-r from-emerald-400 to-green-300" />
-              </div>
-
-              {/* Sensor Log Accordion */}
-              <div className="mt-3 border-t border-white/10 pt-2.5">
-                <button
-                  onClick={() => setSensorLogOpen(!sensorLogOpen)}
-                  className="flex w-full items-center justify-between text-xs font-medium text-emerald-200 hover:text-white"
-                >
-                  <span>Sensor Log Telemetry</span>
-                  {sensorLogOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-                </button>
-
-                {sensorLogOpen && (
-                  <div className="mt-2 grid grid-cols-3 gap-2 text-[11px]">
-                    <div className="rounded-lg bg-black/30 p-2">
-                      <p className="text-emerald-300/70">Temperature</p>
-                      <p className="font-bold text-white">24 °C</p>
-                    </div>
-                    <div className="rounded-lg bg-black/30 p-2">
-                      <p className="text-emerald-300/70">Humidity</p>
-                      <p className="font-bold text-white">80 %</p>
-                    </div>
-                    <div className="rounded-lg bg-black/30 p-2">
-                      <p className="text-emerald-300/70">Soil Moisture</p>
-                      <p className="font-bold text-white">68 %</p>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Growth Analytics Radial Gauge (Image 3 Bottom Center) */}
-          <div className="rounded-3xl border border-gray-100 bg-white p-5 shadow-sm">
             <div>
-              <h4 className="font-display text-base font-bold text-gray-900">Growth Analytics</h4>
-              <p className="text-xs text-gray-500">Strong nutrient balance</p>
-            </div>
-
-            {/* SVG Semi-Circle Radial Gauge */}
-            <div className="relative mt-2 flex flex-col items-center">
-              <svg className="w-56 h-32" viewBox="0 0 200 110">
-                {/* Background arc */}
-                <path
-                  d="M 20 100 A 80 80 0 0 1 180 100"
-                  fill="none"
-                  stroke="#f1f5f9"
-                  strokeWidth="16"
-                  strokeLinecap="round"
-                />
-                {/* Value arc 87% */}
-                <path
-                  d="M 20 100 A 80 80 0 0 1 180 100"
-                  fill="none"
-                  stroke="url(#growthGradient)"
-                  strokeWidth="16"
-                  strokeDasharray="251.2"
-                  strokeDashoffset={251.2 * (1 - 0.87)}
-                  strokeLinecap="round"
-                />
-                <defs>
-                  <linearGradient id="growthGradient" x1="0%" y1="0%" x2="100%" y2="0%">
-                    <stop offset="0%" stopColor="#86efac" />
-                    <stop offset="100%" stopColor="#059669" />
-                  </linearGradient>
-                </defs>
-              </svg>
-
-              {/* Gauge Center Text */}
-              <div className="absolute bottom-2 text-center">
-                <span className="font-serif text-4xl font-normal text-gray-900">87%</span>
-                <p className="text-xs font-medium text-gray-500">Growth Level</p>
-              </div>
-            </div>
-
-            {/* Min / Max / Avg stats */}
-            <div className="mt-4 grid grid-cols-3 divide-x divide-gray-100 border-t border-gray-100 pt-3 text-center text-xs">
-              <div>
-                <p className="font-bold text-gray-900">92</p>
-                <p className="text-gray-500">Max</p>
-              </div>
-              <div>
-                <p className="font-bold text-gray-900">72</p>
-                <p className="text-gray-500">Min</p>
-              </div>
-              <div>
-                <p className="font-bold text-gray-900">64</p>
-                <p className="text-gray-500">Avg</p>
-              </div>
+              <h2 className="text-base font-bold text-gray-900">Crop Disease Detection</h2>
+              <p className="text-xs text-gray-500">
+                Upload a rice leaf image to check for diseases
+              </p>
             </div>
           </div>
 
-          {/* AI Assistant Card (Image 3 Bottom Right) */}
-          <div className="overflow-hidden rounded-3xl border border-gray-100 bg-white shadow-sm">
-            {/* Gradient Header */}
-            <div className="bg-gradient-to-r from-amber-100/90 via-emerald-100/80 to-teal-100/90 px-5 py-3.5 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Bot className="h-5 w-5 text-emerald-800" />
-                <h4 className="font-display text-sm font-bold text-emerald-950">AI Assistant</h4>
+          {/* Hidden File Inputs */}
+          <input
+            type="file"
+            ref={fileInputRef}
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => {
+              if (e.target.files?.[0]) handleImageFile(e.target.files[0]);
+            }}
+          />
+          <input
+            type="file"
+            ref={cameraInputRef}
+            accept="image/*"
+            capture="environment"
+            className="hidden"
+            onChange={(e) => {
+              if (e.target.files?.[0]) handleImageFile(e.target.files[0]);
+            }}
+          />
+
+          {/* 3-Part Scan Panel */}
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3 items-stretch">
+            {/* Stage 1: Drag & Drop Upload Card */}
+            <div
+              onClick={() => fileInputRef.current?.click()}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                if (e.dataTransfer.files?.[0]) handleImageFile(e.dataTransfer.files[0]);
+              }}
+              className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-emerald-300 bg-emerald-50/20 p-5 text-center cursor-pointer transition hover:bg-emerald-50/50 hover:border-emerald-500"
+            >
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700 mb-2">
+                <UploadCloud className="h-6 w-6" />
               </div>
-              <span className="text-[11px] font-semibold text-emerald-800 bg-emerald-200/60 px-2 py-0.5 rounded-full">
-                Online
-              </span>
+              <p className="text-xs font-bold text-gray-800">
+                Drag &amp; Drop your image here
+              </p>
+              <span className="text-[11px] text-gray-400 my-1">or</span>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  cameraInputRef.current?.click();
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-emerald-800 active:scale-95"
+              >
+                <Camera className="h-3.5 w-3.5" />
+                Capture with Camera
+              </button>
+              <p className="mt-2 text-[10px] text-gray-400">Supported: JPG, PNG (Max 5MB)</p>
             </div>
 
-            {/* Chat Messages */}
-            <div className="max-h-64 space-y-3 overflow-y-auto p-4 text-xs">
-              {messages.map((m, idx) => (
-                <div key={idx} className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}>
-                  <div
-                    className={`max-w-[90%] rounded-2xl px-4 py-2.5 ${
-                      m.role === "user"
-                        ? "bg-emerald-700 text-white rounded-br-none"
-                        : "bg-gray-50 text-gray-800 border border-gray-100 rounded-bl-none"
-                    }`}
-                  >
-                    <p className="leading-relaxed">{m.text}</p>
-                    {m.list && (
-                      <ul className="mt-2 space-y-1 pl-1 text-[11px] leading-relaxed text-gray-700">
-                        {m.list.map((item, i) => (
-                          <li key={i} className="flex items-start gap-1.5">
-                            <span className="text-emerald-600 font-bold">•</span>
-                            <span>{item}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                </div>
-              ))}
-              {isTyping && (
-                <div className="flex items-center gap-1.5 text-gray-400 text-xs italic">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-600 animate-bounce" />
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-600 animate-bounce [animation-delay:0.2s]" />
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-600 animate-bounce [animation-delay:0.4s]" />
-                  <span>Thinking...</span>
+            {/* Stage 2: Leaf Image Preview */}
+            <div className="relative overflow-hidden rounded-2xl border border-gray-100 bg-gray-50 flex items-center justify-center min-h-[170px]">
+              <img
+                src={previewImage}
+                alt="Diseased rice leaf preview"
+                className="h-full w-full object-cover"
+              />
+              {analyzing && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/50 text-white backdrop-blur-xs">
+                  <Loader2 className="h-7 w-7 animate-spin text-emerald-400" />
+                  <p className="mt-2 text-xs font-medium">Analyzing Leaf...</p>
                 </div>
               )}
             </div>
 
-            {/* Chat Input */}
-            <div className="border-t border-gray-100 p-3">
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  handleSend();
-                }}
-                className="flex items-center gap-2 rounded-2xl bg-gray-50 px-3 py-1.5 border border-gray-200/80 focus-within:border-emerald-500 focus-within:bg-white"
+            {/* Stage 3: Prediction Result Box */}
+            <div className="flex flex-col justify-between rounded-2xl border border-emerald-200 bg-[#f0fdf4] p-5">
+              <div className="space-y-3">
+                <div className="flex items-center gap-2">
+                  <div className="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-600 text-white">
+                    <CheckCircle2 className="h-4 w-4" />
+                  </div>
+                  <h4 className="text-sm font-bold text-gray-900 leading-tight">
+                    {result.disease}
+                  </h4>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-medium text-gray-600">Confidence:</span>
+                    <span className="font-bold text-emerald-700">
+                      {percent(result.confidence)}
+                    </span>
+                  </div>
+                  {/* Progress Bar */}
+                  <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-gray-200">
+                    <div
+                      className="h-full rounded-full bg-emerald-600 transition-all duration-500"
+                      style={{ width: `${Math.round(result.confidence * 100)}%` }}
+                    />
+                  </div>
+                </div>
+
+                <p className="text-xs text-gray-600 leading-relaxed">
+                  {result.description}
+                </p>
+              </div>
+
+              <Link
+                href={result.detectionId ? `/result/${result.detectionId}` : "/detect"}
+                className="mt-3 inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-600 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 shadow-2xs hover:bg-emerald-50 active:scale-95"
               >
-                <Plus className="h-4 w-4 text-gray-400" />
-                <input
-                  type="text"
-                  placeholder="Ask anything..."
-                  value={inputMessage}
-                  onChange={(e) => setInputMessage(e.target.value)}
-                  className="w-full bg-transparent text-xs text-gray-800 placeholder-gray-400 focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  disabled={!inputMessage.trim()}
-                  className="flex h-7 w-7 items-center justify-center rounded-xl bg-emerald-600 text-white disabled:opacity-40"
-                >
-                  <Send className="h-3.5 w-3.5" />
-                </button>
-              </form>
-              <p className="mt-1 text-[10px] text-center text-gray-400">
-                AI Assistant can make mistakes. Please double check.
-              </p>
+                View Details <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
             </div>
+          </div>
+
+          {/* Bottom Help Strip */}
+          <Link
+            href="/assistant"
+            className="flex items-center justify-between rounded-2xl border border-emerald-200/80 bg-emerald-50/60 px-4 py-3 text-xs font-medium text-emerald-900 transition hover:bg-emerald-100/70"
+          >
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+              <span>Not 100% certain? Ask our AI assistant for more guidance.</span>
+            </div>
+            <ChevronRight className="h-4 w-4 text-emerald-700" />
+          </Link>
+        </div>
+
+        {/* RIGHT COLUMN (4 COLS): AI FARMER ASSISTANT */}
+        <div className="rounded-3xl border border-gray-100 bg-white p-6 shadow-sm lg:col-span-4 flex flex-col justify-between space-y-4">
+          {/* Header */}
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Bot className="h-5 w-5 text-emerald-700" />
+              <h3 className="text-sm font-bold text-gray-900">AI Farmer Assistant</h3>
+            </div>
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-600 animate-pulse" />
+              Online
+            </span>
+          </div>
+
+          {/* Welcoming Assistant Visual & Speech Bubble */}
+          <div className="relative flex flex-col items-center text-center">
+            {/* Assistant Portrait Photo with field backdrop */}
+            <div className="relative h-28 w-28 overflow-hidden rounded-full border-4 border-emerald-100 shadow-md">
+              <img
+                src="https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=400&q=80"
+                alt="AgriMitra AI Assistant"
+                className="h-full w-full object-cover object-top"
+              />
+            </div>
+
+            {/* Speech Bubble */}
+            <div className="relative mt-3 rounded-2xl border border-emerald-100 bg-emerald-50/80 px-4 py-2.5 text-xs font-medium text-gray-800 shadow-2xs">
+              <p>{assistantGreeting}</p>
+              {/* Little triangle arrow pointing up */}
+              <div className="absolute -top-1.5 left-1/2 -translate-x-1/2 h-3 w-3 rotate-45 border-t border-l border-emerald-100 bg-emerald-50/80" />
+            </div>
+          </div>
+
+          {/* Language Selection Pills */}
+          <div className="flex items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => handleLangSelect("te")}
+              className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                selectedLang === "te"
+                  ? "bg-emerald-700 text-white shadow-xs"
+                  : "border border-gray-200 bg-gray-50 text-gray-600 hover:bg-gray-100"
+              }`}
+            >
+              తెలుగు Telugu
+            </button>
+            <button
+              type="button"
+              onClick={() => handleLangSelect("hi")}
+              className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                selectedLang === "hi"
+                  ? "bg-emerald-700 text-white shadow-xs"
+                  : "border border-gray-200 bg-gray-50 text-gray-600 hover:bg-gray-100"
+              }`}
+            >
+              हिंदी Hindi
+            </button>
+            <button
+              type="button"
+              onClick={() => handleLangSelect("en")}
+              className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                selectedLang === "en"
+                  ? "bg-emerald-700 text-white shadow-xs"
+                  : "border border-gray-200 bg-gray-50 text-gray-600 hover:bg-gray-100"
+              }`}
+            >
+              English
+            </button>
+          </div>
+
+          {/* Big Voice Button with Pulsing Wave Rings */}
+          <div className="flex flex-col items-center justify-center pt-2">
+            <button
+              type="button"
+              onClick={toggleVoiceRecording}
+              disabled={audioLoading}
+              className="group relative flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-tr from-emerald-600 to-green-500 text-white shadow-lg shadow-emerald-900/25 transition-transform active:scale-95 disabled:opacity-60"
+              aria-label="Tap to speak"
+            >
+              {/* Outer pulsing ring */}
+              <span
+                className={`absolute -inset-2 rounded-full border-2 border-emerald-400/60 ${
+                  isRecording ? "animate-ping" : "animate-pulse"
+                }`}
+              />
+              {isRecording ? (
+                <span className="h-5 w-5 rounded-xs bg-white" />
+              ) : audioLoading ? (
+                <Loader2 className="h-6 w-6 animate-spin text-white" />
+              ) : (
+                <Mic className="h-6 w-6 text-white" />
+              )}
+            </button>
+            <p className="mt-2 text-xs font-medium text-gray-500">
+              {isRecording ? "Listening... Tap to stop" : audioLoading ? "Translating..." : "Tap to speak"}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* ========================================================= */}
+      {/* 4. BOTTOM ROW: RECENT DIAGNOSES, YOUR CROPS, QUICK TIPS */}
+      {/* ========================================================= */}
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+        {/* Card 1: Recent Diagnoses */}
+        <div className="rounded-3xl border border-gray-100 bg-white p-5 shadow-sm space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-bold text-gray-900 flex items-center gap-2">
+              <FileText className="h-4 w-4 text-emerald-700" />
+              Recent Diagnoses
+            </h3>
+            <Link
+              href="/history"
+              className="text-xs font-semibold text-emerald-700 hover:underline inline-flex items-center gap-0.5"
+            >
+              View All <ArrowRight className="h-3 w-3" />
+            </Link>
+          </div>
+
+          <div className="flex items-center justify-between rounded-2xl border border-gray-100 bg-gray-50/70 p-3">
+            <div className="flex items-center gap-3">
+              <img
+                src="https://images.unsplash.com/photo-1628352081506-83c43123ed6d?auto=format&fit=crop&w=150&q=80"
+                alt="Brown Spot"
+                className="h-11 w-11 rounded-xl object-cover"
+              />
+              <div>
+                <p className="text-xs font-bold text-gray-900">Brown Spot</p>
+                <span className="inline-block rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                  94.1% Confidence
+                </span>
+              </div>
+            </div>
+            <div className="text-right">
+              <p className="text-[11px] text-gray-400">Nov 28, 2026</p>
+              <button
+                type="button"
+                onClick={() => router.push("/history")}
+                className="mt-1 text-gray-400 hover:text-emerald-700"
+                title="Download report"
+              >
+                <Download className="h-4 w-4 ml-auto" />
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Card 2: Your Crops */}
+        <div className="rounded-3xl border border-gray-100 bg-white p-5 shadow-sm space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-bold text-gray-900 flex items-center gap-2">
+              <Sprout className="h-4 w-4 text-emerald-700" />
+              Your Crops
+            </h3>
+            <Link
+              href="/profile#crops"
+              className="text-xs font-semibold text-emerald-700 hover:underline inline-flex items-center gap-0.5"
+            >
+              View All <ArrowRight className="h-3 w-3" />
+            </Link>
+          </div>
+
+          <div className="flex items-center justify-between rounded-2xl border border-gray-100 bg-gray-50/70 p-3">
+            <div className="flex items-center gap-3">
+              <img
+                src="https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=150&q=80"
+                alt="Rice BPT-5204"
+                className="h-11 w-11 rounded-xl object-cover"
+              />
+              <div>
+                <p className="text-xs font-bold text-gray-900">Rice</p>
+                <p className="text-[11px] text-gray-500">Variety: BPT-5204</p>
+                <p className="text-[10px] text-gray-400">Planted: Aug 2026</p>
+              </div>
+            </div>
+            <div>
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-1 text-[11px] font-semibold text-emerald-800">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" />
+                Healthy
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Card 3: Quick Tips */}
+        <div className="rounded-3xl border border-gray-100 bg-white p-5 shadow-sm space-y-4 relative overflow-hidden">
+          <div className="flex items-center gap-2">
+            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-100 text-amber-600">
+              <Lightbulb className="h-4 w-4" />
+            </div>
+            <h3 className="text-sm font-bold text-gray-900">Quick Tips</h3>
+          </div>
+
+          <div className="relative z-10 pr-12">
+            <p className="text-xs leading-relaxed text-gray-600">
+              Ensure proper water drainage to prevent fungal diseases like blast and brown spot.
+            </p>
+          </div>
+
+          {/* Decorative sprout leaf in corner */}
+          <div className="absolute -bottom-2 -right-2 text-emerald-200/50 pointer-events-none">
+            <Sprout className="h-18 w-18" />
           </div>
         </div>
       </div>
