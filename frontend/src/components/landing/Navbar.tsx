@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Menu, X } from "lucide-react";
+import { Menu, X, Info } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { ButtonLink } from "@/components/ui/Button";
+import { ProjectOverviewModal } from "@/components/ProjectOverviewModal";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useLanguage } from "@/components/providers/LanguageProvider";
 
@@ -31,6 +32,13 @@ export function Navbar() {
               {l.label}
             </a>
           ))}
+          <ProjectOverviewModal
+            trigger={
+              <button type="button" className="text-paddy-800 hover:text-paddy-600 font-medium">
+                Problem Statement
+              </button>
+            }
+          />
         </nav>
         <div className="hidden items-center gap-3 md:flex">
           <LanguageSwitcher />

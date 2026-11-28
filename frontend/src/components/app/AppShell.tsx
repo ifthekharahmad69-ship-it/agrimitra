@@ -22,6 +22,7 @@ import {
 import { Logo } from "@/components/Logo";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { InstallPrompt } from "@/components/InstallPrompt";
+import { ProjectOverviewModal } from "@/components/ProjectOverviewModal";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useLanguage } from "@/components/providers/LanguageProvider";
 
@@ -121,6 +122,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex items-center gap-3">
+            <ProjectOverviewModal />
             <LanguageSwitcher />
             {session ? (
               <div className="flex items-center gap-2 rounded-full bg-emerald-50 py-1 pl-3 pr-1 text-xs font-semibold text-emerald-900">
