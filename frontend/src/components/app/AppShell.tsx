@@ -128,9 +128,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="relative overflow-hidden rounded-2xl bg-gradient-to-t from-black/80 via-black/40 to-transparent p-4 border border-white/10">
             {/* Background Farmer Image */}
             <img
-              src="https://images.unsplash.com/photo-1595278069441-2cf29f8005a4?auto=format&fit=crop&w=600&q=80"
+              src="/assets/sidebar_farmer.png"
               alt="Farmer in paddy field"
-              className="absolute inset-0 h-full w-full object-cover object-center opacity-45 -z-10"
+              className="absolute inset-0 h-full w-full object-cover object-center opacity-60 -z-10"
             />
             <div className="relative z-10 flex flex-col justify-end min-h-[70px]">
               <p className="font-serif italic text-xs font-medium text-emerald-100 leading-snug">
@@ -185,7 +185,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 className="flex items-center gap-2.5 rounded-full p-1 pl-1.5 transition hover:bg-gray-50"
               >
                 <img
-                  src="https://images.unsplash.com/photo-1544717305-2782549b5136?auto=format&fit=crop&w=200&q=80"
+                  src="/assets/farmer_avatar.png"
                   alt="Ramesh Kumar"
                   className="h-9 w-9 rounded-full object-cover border-2 border-emerald-500"
                 />

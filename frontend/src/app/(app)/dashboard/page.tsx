@@ -47,7 +47,7 @@ export default function DashboardPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const [previewImage, setPreviewImage] = useState<string>(
-    "https://images.unsplash.com/photo-1596755389378-c31d21fd1273?auto=format&fit=crop&w=600&q=80"
+    "/assets/rice_leaf_sample.png"
   );
   const [analyzing, setAnalyzing] = useState(false);
   const [result, setResult] = useState<{
@@ -165,11 +165,11 @@ export default function DashboardPage() {
         {/* Background Paddy Panicle Image with overlay */}
         <div className="absolute inset-0 z-0">
           <img
-            src="https://images.unsplash.com/photo-1530507629858-e4977d30e9e0?auto=format&fit=crop&w=1600&q=80"
+            src="/assets/welcome_banner.png"
             alt="Golden rice panicles"
             className="h-full w-full object-cover object-right"
           />
-          <div className="absolute inset-0 bg-gradient-to-r from-emerald-100/95 via-emerald-50/85 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-r from-emerald-100/90 via-emerald-50/75 to-transparent" />
         </div>
 
         <div className="relative z-10 flex flex-col justify-between gap-6 p-6 sm:p-8 md:flex-row md:items-center">
@@ -446,7 +446,7 @@ export default function DashboardPage() {
             {/* Assistant Portrait Photo with field backdrop */}
             <div className="relative h-28 w-28 overflow-hidden rounded-full border-4 border-emerald-100 shadow-md">
               <img
-                src="https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=400&q=80"
+                src="/assets/ai_assistant.png"
                 alt="AgriMitra AI Assistant"
                 className="h-full w-full object-cover object-top"
               />
@@ -549,7 +549,7 @@ export default function DashboardPage() {
           <div className="flex items-center justify-between rounded-2xl border border-gray-100 bg-gray-50/70 p-3">
             <div className="flex items-center gap-3">
               <img
-                src="https://images.unsplash.com/photo-1628352081506-83c43123ed6d?auto=format&fit=crop&w=150&q=80"
+                src="/assets/rice_leaf_sample.png"
                 alt="Brown Spot"
                 className="h-11 w-11 rounded-xl object-cover"
               />
@@ -592,7 +592,7 @@ export default function DashboardPage() {
           <div className="flex items-center justify-between rounded-2xl border border-gray-100 bg-gray-50/70 p-3">
             <div className="flex items-center gap-3">
               <img
-                src="https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=150&q=80"
+                src="/assets/crop_sample.png"
                 alt="Rice BPT-5204"
                 className="h-11 w-11 rounded-xl object-cover"
               />
