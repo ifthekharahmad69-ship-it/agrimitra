@@ -26,3 +26,18 @@ class VoiceResponse(BaseModel):
     language: Lang
     audio_chunks_base64: list[str]
     audio_mime: str = "audio/wav"
+
+
+class ExplainDetectionRequest(BaseModel):
+    disease: str
+    confidence: float
+    language: Lang = "en"
+    requires_expert: bool = False
+
+
+class ExplainDetectionResponse(BaseModel):
+    explanation_text: str
+    audio_chunks_base64: list[str]
+    audio_mime: str = "audio/wav"
+    language: Lang
+

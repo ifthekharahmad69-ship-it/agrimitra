@@ -22,7 +22,7 @@ import {
   Loader2,
   Volume2,
 } from "lucide-react";
-import { predictImage, sendChat, sendVoice } from "@/services/api";
+import { predictImage, sendChat, sendVoice, explainDetection } from "@/services/api";
 import { diseaseLabel, percent } from "@/lib/diseases";
 import { blobToWav16k } from "@/lib/wav";
 import { useLanguage } from "@/components/providers/LanguageProvider";
@@ -51,18 +51,53 @@ export default function DashboardPage() {
     "/assets/rice_leaf_sample.png"
   );
   const [analyzing, setAnalyzing] = useState(false);
+  const [speakingExplanation, setSpeakingExplanation] = useState(false);
+  const audioPlayerRef = useRef<HTMLAudioElement | null>(null);
   const [result, setResult] = useState<{
     disease: string;
+    rawDisease: string;
     confidence: number;
     description: string;
     detectionId?: string;
   }>({
     disease: "Blast Disease Detected",
+    rawDisease: "rice_blast",
     confidence: 0.942,
     description: "Common in rice, caused by fungus.",
   });
 
   const farmerName = session?.user?.user_metadata?.full_name || "Ramesh Kumar";
+
+  async function speakDetection(diseaseKey: string, confidenceScore: number, languageCode: Lang) {
+    if (audioPlayerRef.current) {
+      audioPlayerRef.current.pause();
+      audioPlayerRef.current = null;
+    }
+    setSpeakingExplanation(true);
+    try {
+      const exp = await explainDetection({
+        disease: diseaseKey,
+        confidence: confidenceScore,
+        language: languageCode,
+      });
+      setAssistantGreeting(exp.explanation_text);
+      if (exp.audio_chunks_base64 && exp.audio_chunks_base64.length > 0) {
+        for (const chunk of exp.audio_chunks_base64) {
+          const audio = new Audio(`data:${exp.audio_mime || "audio/wav"};base64,${chunk}`);
+          audioPlayerRef.current = audio;
+          await new Promise<void>((resolve) => {
+            audio.onended = () => resolve();
+            audio.onerror = () => resolve();
+            audio.play().catch(() => resolve());
+          });
+        }
+      }
+    } catch {
+      // Audio playback finished or blocked
+    } finally {
+      setSpeakingExplanation(false);
+    }
+  }
 
   // Switch greeting based on language
   const handleLangSelect = (code: "te" | "hi" | "en") => {
@@ -86,26 +121,35 @@ export default function DashboardPage() {
     try {
       const res: PredictionResult = await predictImage(
         file,
-        { save: Boolean(session) },
+        { save: true }, // Automatically save to history!
         () => {}
       );
+      const disLabel = `${diseaseLabel(res.predicted_disease)} Detected`;
+      const desc =
+        res.knowledge?.description ||
+        (res.predicted_disease === "normal"
+          ? "Plant looks healthy with no prominent disease signs."
+          : "Rice leaf condition identified by AgriMitra AI.");
+
       setResult({
-        disease: `${diseaseLabel(res.predicted_disease)} Detected`,
+        disease: disLabel,
+        rawDisease: res.predicted_disease,
         confidence: res.confidence,
-        description:
-          res.knowledge?.description ||
-          (res.predicted_disease === "normal"
-            ? "Plant looks healthy with no prominent disease signs."
-            : "Rice leaf condition identified by AgriMitra AI."),
+        description: desc,
         detectionId: res.detection_id || undefined,
       });
+
+      // Automatically speak out the detection, confidence, precautions, and remedies!
+      speakDetection(res.predicted_disease, res.confidence, selectedLang);
     } catch {
       // Fallback demo result
       setResult({
         disease: "Blast Disease Detected",
+        rawDisease: "rice_blast",
         confidence: 0.942,
         description: "Common in rice, caused by fungus.",
       });
+      speakDetection("rice_blast", 0.942, selectedLang);
     } finally {
       setAnalyzing(false);
     }
@@ -419,12 +463,25 @@ export default function DashboardPage() {
                 </p>
               </div>
 
-              <Link
-                href={result.detectionId ? `/result/${result.detectionId}` : "/detect"}
-                className="mt-3 inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-600 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 shadow-2xs hover:bg-emerald-50 active:scale-95"
-              >
-                View Details <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => speakDetection(result.rawDisease || "rice_blast", result.confidence, selectedLang)}
+                  disabled={speakingExplanation}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-emerald-800 active:scale-95 transition-all"
+                  title="Click to hear voice explanation in your language"
+                >
+                  <Volume2 className={`h-4 w-4 ${speakingExplanation ? "animate-pulse text-amber-300" : ""}`} />
+                  <span>{speakingExplanation ? "Speaking..." : "🔊 Hear Voice"}</span>
+                </button>
+
+                <Link
+                  href={result.detectionId ? `/result/${result.detectionId}` : "/detect"}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-600 bg-white px-3 py-2 text-xs font-semibold text-emerald-700 shadow-2xs hover:bg-emerald-50 active:scale-95"
+                >
+                  View Details <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
             </div>
           </div>
 

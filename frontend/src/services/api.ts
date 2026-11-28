@@ -39,6 +39,20 @@ export const sendVoice = (
 export const createReport = (detection_id: string) =>
   apiFetch<ReportResult>("/api/reports", { method: "POST", body: JSON.stringify({ detection_id }) });
 
+export interface ExplainDetectionResult {
+  explanation_text: string;
+  audio_chunks_base64: string[];
+  audio_mime: string;
+  language: Lang;
+}
+
+export const explainDetection = (body: {
+  disease: string;
+  confidence: number;
+  language: Lang;
+  requires_expert?: boolean;
+}) => apiFetch<ExplainDetectionResult>("/api/assistant/explain-detection", { method: "POST", body: JSON.stringify(body) });
+
 // Crops go straight to Supabase; Row Level Security limits rows to the signed-in farmer.
 export async function listCrops(): Promise<Crop[]> {
   const supabase = getSupabase();

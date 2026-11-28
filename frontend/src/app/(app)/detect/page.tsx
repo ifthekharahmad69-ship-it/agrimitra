@@ -19,8 +19,8 @@ export default function DetectPage() {
   const { session } = useAuth();
   const isLoggedIn = Boolean(session);
   const [file, setFile] = useState<File | null>(null);
-  // Only save if user is logged in; guests can still scan without saving
-  const [save, setSave] = useState(false);
+  // Default to true so detections are automatically stored in history!
+  const [save, setSave] = useState(true);
   const [cropId, setCropId] = useState("");
   const [crops, setCrops] = useState<Crop[]>([]);
   const [progress, setProgress] = useState(0);
@@ -120,17 +120,11 @@ export default function DetectPage() {
           <label className="flex min-h-11 items-center gap-3 text-sm text-paddy-900">
             <input
               type="checkbox"
-              checked={save && isLoggedIn}
+              checked={save}
               onChange={(e) => setSave(e.target.checked)}
-              disabled={!isLoggedIn}
-              className="h-5 w-5 accent-paddy-700 disabled:opacity-40"
+              className="h-5 w-5 accent-paddy-700"
             />
-            {t("detect.saveToHistory")}
-            {!isLoggedIn && (
-              <Link href="/login" className="ml-1 font-medium text-paddy-700 underline text-xs">
-                (log in to save)
-              </Link>
-            )}
+            {t("detect.saveToHistory")} (Automatically saved)
           </label>
           {crops.length > 0 && save && (
             <label className="block text-sm text-paddy-900">

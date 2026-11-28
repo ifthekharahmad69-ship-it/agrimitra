@@ -4,6 +4,7 @@ import { AlertTriangle, CheckCircle2, ExternalLink } from "lucide-react";
 import { Notice } from "@/components/ui/Field";
 import { useLanguage } from "@/components/providers/LanguageProvider";
 import { diseaseLabel, percent } from "@/lib/diseases";
+import { VoiceExplanationPlayer } from "./VoiceExplanationPlayer";
 import type { DiseaseKnowledge, TopPrediction } from "@/types";
 
 interface Props {
@@ -102,6 +103,9 @@ export function ResultView({ imageUrl, disease, confidence, requiresExpert, topP
               </ul>
             </div>
           )}
+
+          {/* Automatic AI Voice Advisor with Speaker Symbol */}
+          <VoiceExplanationPlayer disease={disease} confidence={confidence} autoPlay={true} />
 
           <Notice>{t("result.notDiagnosis")}</Notice>
           {actions && <div className="flex flex-wrap gap-2 pt-1">{actions}</div>}

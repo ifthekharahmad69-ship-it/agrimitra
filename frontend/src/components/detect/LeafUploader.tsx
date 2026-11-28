@@ -158,20 +158,20 @@ export function LeafUploader({ file, onFile, onSubmit, uploading, progress, anal
 
           <div className="p-6 text-center space-y-4">
             <h3 className="font-display text-xl font-bold text-gray-900">
-              Deteksi Tanaman, Lindungi Hasil Panen!
+              Detect Disease, Protect Your Harvest!
             </h3>
             <p className="text-xs text-gray-600 leading-relaxed max-w-xs mx-auto">
               Scan rice leaf diseases in seconds using high-precision EfficientNet AI. Point your camera or pick a photo.
             </p>
 
-            {/* Big Action Button (Image 1 CTA: Mulai Deteksi Sekarang) */}
+            {/* Big Action Button */}
             <button
               type="button"
               onClick={startCamera}
               className="w-full inline-flex items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-r from-emerald-600 to-green-600 px-6 py-4 text-sm font-bold text-white shadow-lg shadow-emerald-900/20 transition-all hover:from-emerald-700 hover:to-green-700 active:scale-[0.98]"
             >
               <Camera className="h-5 w-5" />
-              <span>Mulai Deteksi Sekarang</span>
+              <span>Start Camera Scanner</span>
               <ChevronRight className="h-4 w-4" />
             </button>
 
@@ -235,14 +235,14 @@ export function LeafUploader({ file, onFile, onSubmit, uploading, progress, anal
               </div>
             </div>
 
-            {/* Target Guidance Prompt (Image 1 Text) */}
+            {/* Target Guidance Prompt */}
             <div className="absolute bottom-28 inset-x-0 text-center pointer-events-none">
               <span className="rounded-full bg-black/50 px-4 py-1.5 text-xs font-medium text-white/90 backdrop-blur-md">
-                Pastikan objek berada di dalam kotak
+                Align leaf inside the box
               </span>
             </div>
 
-            {/* Floating Live AI Detection Preview Pill (Image 1 Screen 2 bottom card) */}
+            {/* Floating Live AI Detection Preview Pill */}
             <div className="absolute bottom-24 inset-x-6 z-10 flex items-center justify-between rounded-2xl border border-white/20 bg-black/60 p-3 text-white backdrop-blur-md">
               <div className="flex items-center gap-3">
                 <div className="h-11 w-11 rounded-xl overflow-hidden bg-emerald-900 border border-emerald-400/30">
@@ -254,7 +254,7 @@ export function LeafUploader({ file, onFile, onSubmit, uploading, progress, anal
                   />
                 </div>
                 <div>
-                  <p className="text-[11px] text-white/70">Tanaman terdeteksi: Padi</p>
+                  <p className="text-[11px] text-white/70">Target Plant: Rice (Paddy)</p>
                   <p className="text-xs font-bold text-white">Target Leaf Ready</p>
                 </div>
               </div>
@@ -333,7 +333,7 @@ export function LeafUploader({ file, onFile, onSubmit, uploading, progress, anal
               onClick={onSubmit}
               className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-600 to-green-600 py-4 text-sm font-bold text-white shadow-lg shadow-emerald-900/20 hover:from-emerald-700 hover:to-green-700 disabled:opacity-50"
             >
-              {busy ? "Checking with ML Model…" : "Lihat Hasil Diagnosis Sekarang"}
+              {busy ? "Checking with ML Model…" : "Run AI Diagnosis Now"}
             </button>
           </div>
         </div>
