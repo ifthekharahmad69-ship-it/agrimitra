@@ -60,16 +60,14 @@ async def predict(
     detection_id = None
     if save and user:
         if crop_id and not await run_in_threadpool(data_service.crop_belongs_to, user.id, crop_id):
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, "That crop does not belong to your account.")
+            logger.warning("Crop %s does not belong to user %s; skipping crop association", crop_id, user.id)
+            crop_id = None
         try:
             row = await run_in_threadpool(
                 data_service.save_detection, user.id, crop_id, image_bytes, mime, EXTENSIONS[mime], result
             )
             detection_id = row["id"]
-        except HTTPException:
-            raise
         except Exception:
-            logger.exception("Could not save detection")
-            raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, "The result could not be saved. Please try again.")
+            logger.exception("Could not save detection to history; returning prediction result anyway")
 
     return PredictionResponse(**result, detection_id=detection_id, knowledge=knowledge)

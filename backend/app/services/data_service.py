@@ -71,6 +71,10 @@ def crop_belongs_to(user_id: str, crop_id: str) -> bool:
 # ---------- detections ----------
 def save_detection(user_id: str, crop_id: str | None, image: bytes, mime: str, ext: str, result: dict) -> dict:
     s = get_settings()
+    try:
+        get_profile(user_id)  # ensure profile row exists to satisfy foreign key
+    except Exception:
+        pass
     path = f"{user_id}/{uuid.uuid4()}.{ext}"
     upload_bytes(s.leaf_bucket, path, image, mime)
     row = {
