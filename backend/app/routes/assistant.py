@@ -7,7 +7,7 @@ from app.config import get_settings
 from app.schemas.assistant import ChatRequest, ChatResponse, VoiceResponse
 from app.schemas.common import Lang
 from app.services import assistant_service, sarvam_service
-from app.utils.auth import AuthUser, current_user
+from app.utils.auth import AuthUser, current_user, optional_user
 from app.utils.rate_limit import limiter
 
 router = APIRouter(prefix="/api/assistant", tags=["assistant"])
@@ -24,9 +24,10 @@ def _uuid_or_none(value: str | None, field: str) -> str | None:
 
 @router.post("/chat", response_model=ChatResponse)
 @limiter.limit("30/minute")
-async def chat(request: Request, body: ChatRequest, user: AuthUser = Depends(current_user)):
+async def chat(request: Request, body: ChatRequest, user: AuthUser | None = Depends(optional_user)):
+    user_id = user.id if user else "guest"
     reply, conv, used_kb = await assistant_service.answer(
-        user.id,
+        user_id,
         body.message,
         body.language,
         str(body.conversation_id) if body.conversation_id else None,
@@ -43,7 +44,7 @@ async def voice(
     language: Lang = Form("en"),
     conversation_id: str | None = Form(None),
     detection_id: str | None = Form(None),
-    user: AuthUser = Depends(current_user),
+    user: AuthUser | None = Depends(optional_user),
 ):
     max_bytes = get_settings().max_audio_bytes
     data = await audio.read(max_bytes + 1)

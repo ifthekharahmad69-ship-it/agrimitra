@@ -73,7 +73,11 @@ async def answer(
     context_parts.append(_knowledge_block(selected))
     system = groq_service.build_system_prompt(language, "\n\n".join(context_parts), voice)
 
-    history = await run_in_threadpool(data_service.chat_history, user_id, conv)
+    history = (
+        await run_in_threadpool(data_service.chat_history, user_id, conv)
+        if user_id and user_id != "guest"
+        else []
+    )
     messages: list[dict] = [{"role": "system", "content": system}]
     for h in history:
         messages.append({"role": "user", "content": h["message"]})
@@ -81,5 +85,9 @@ async def answer(
     messages.append({"role": "user", "content": message})
 
     reply = await groq_service.complete(messages, max_tokens=350 if voice else 600)
-    await run_in_threadpool(data_service.save_chat, user_id, conv, message, reply, language)
+    if user_id and user_id != "guest":
+        try:
+            await run_in_threadpool(data_service.save_chat, user_id, conv, message, reply, language)
+        except Exception:
+            pass
     return reply, conv, bool(selected)
