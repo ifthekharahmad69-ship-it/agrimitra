@@ -28,12 +28,20 @@ EXTRA_RULES = """Additional rules:
 - Use short sentences and simple words. Keep the answer under about {words} words unless the farmer asks for more.
 - Write the whole answer in {language}."""
 
+LANGUAGE_INSTRUCTIONS = {
+    "te": "CRITICAL LANGUAGE REQUIREMENT: You MUST write the ENTIRE reply in Telugu script (తెలుగు లిపి). Do NOT reply in English or use the English/Latin alphabet.",
+    "hi": "CRITICAL LANGUAGE REQUIREMENT: You MUST write the ENTIRE reply in Hindi Devanagari script (हिंदी लिपि). Do NOT reply in English or use the English/Latin alphabet.",
+    "en": "Write the answer in clear, friendly English.",
+}
+
 LANGUAGE_NAMES = {"en": "English", "hi": "Hindi", "te": "Telugu"}
 
 
 def build_system_prompt(language: str, context: str, voice: bool) -> str:
-    rules = EXTRA_RULES.format(language=LANGUAGE_NAMES[language], words=80 if voice else 150)
-    return f"{SYSTEM_PROMPT}\n\n{rules}\n\n{context}"
+    lang_name = LANGUAGE_NAMES.get(language, "English")
+    lang_req = LANGUAGE_INSTRUCTIONS.get(language, LANGUAGE_INSTRUCTIONS["en"])
+    rules = EXTRA_RULES.format(language=lang_name, words=80 if voice else 150)
+    return f"{SYSTEM_PROMPT}\n\n{rules}\n\n{lang_req}\n\n{context}"
 
 
 async def complete(messages: list[dict], max_tokens: int = 600) -> str:

@@ -35,10 +35,29 @@ export default function DashboardPage() {
   const { lang, setLang } = useLanguage();
 
   // Assistant state
-  const [selectedLang, setSelectedLang] = useState<"te" | "hi" | "en">("en");
-  const [assistantGreeting, setAssistantGreeting] = useState<string>(
-    "Namaskaram! 😊 How can I help you today?"
+  const [selectedLang, setSelectedLang] = useState<"te" | "hi" | "en">(
+    (lang as "te" | "hi" | "en") || "en"
   );
+  const [assistantGreeting, setAssistantGreeting] = useState<string>(
+    lang === "te"
+      ? "నమస్కారం! మీ వరి పంటకు నేను ఎలా సహాయపడగలను? 😊"
+      : lang === "hi"
+      ? "नमस्ते! मैं आज आपकी फसल के लिए क्या मदद कर सकती हूँ? 😊"
+      : "Namaskaram! 😊 How can I help you today?"
+  );
+
+  useEffect(() => {
+    if (lang && (lang === "te" || lang === "hi" || lang === "en")) {
+      setSelectedLang(lang);
+      if (lang === "te") {
+        setAssistantGreeting("నమస్కారం! మీ వరి పంటకు నేను ఎలా సహాయపడగలను? 😊");
+      } else if (lang === "hi") {
+        setAssistantGreeting("नमस्ते! मैं आज आपकी फसल के लिए क्या मदद कर सकती हूँ? 😊");
+      } else {
+        setAssistantGreeting("Namaskaram! 😊 How can I help you today?");
+      }
+    }
+  }, [lang]);
   const [isRecording, setIsRecording] = useState(false);
   const [audioLoading, setAudioLoading] = useState(false);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);

@@ -73,6 +73,33 @@ async def voice(
     )
 
 
+TE_DISEASES = {
+    "bacterial_leaf_blight": "బాక్టీరియల్ ఆకు ఎండు తెగులు",
+    "brown_spot": "గోధుమ మచ్చ తెగులు",
+    "rice_blast": "వరి అగ్గి తెగులు (రైస్ బ్లాస్ట్)",
+    "sheath_blight": "కోశం ఎండు తెగులు (షీత్ బ్లైట్)",
+    "tungro": "తుంగ్రో వైరస్ తెగులు",
+    "leaf_scald": "ఆకు కాలిన తెగులు",
+    "narrow_brown_spot": "సన్నని గోధుమ మచ్చ తెగులు",
+    "leaf_smut": "ఆకు కాటుక తెగులు",
+    "false_smut": "వరి నకిలీ కాటుక తెగులు",
+    "normal": "ఆరోగ్యకరమైన ఆకు",
+}
+
+HI_DISEASES = {
+    "bacterial_leaf_blight": "बैक्टीरियल पत्ती झुलसा",
+    "brown_spot": "भूरा धब्बा रोग (ब्राउन स्पॉट)",
+    "rice_blast": "धान का झोंका रोग (राइस ब्लास्ट)",
+    "sheath_blight": "शीथ ब्लाइट",
+    "tungro": "टुंग्रो वायरस",
+    "leaf_scald": "पत्ती झुलसा",
+    "narrow_brown_spot": "संकीर्ण भूरा धब्बा",
+    "leaf_smut": "पत्ती स्मट",
+    "false_smut": "झूठा कंडुआ (फाल्स स्मट)",
+    "normal": "स्वस्थ पत्ती",
+}
+
+
 @router.post("/explain-detection", response_model=ExplainDetectionResponse)
 @limiter.limit("20/minute")
 async def explain_detection(request: Request, body: ExplainDetectionRequest):
@@ -93,17 +120,37 @@ async def explain_detection(request: Request, body: ExplainDetectionRequest):
     prevention = (knowledge.get("prevention") if knowledge else "") or "Ensure balanced fertilizer and water drainage."
     remedy = (knowledge.get("verified_recommendations") if knowledge else "") or "Consult your local Krishi Vigyan Kendra."
 
+    if lang == "te":
+        lang_name = "Telugu (తెలుగు)"
+        lang_label = TE_DISEASES.get(disease_name, label)
+        script_instruction = (
+            "CRITICAL REQUIREMENT: You MUST write the ENTIRE explanation in Telugu script (తెలుగు లిపి) only. "
+            "Do NOT write in English or use the English alphabet."
+        )
+    elif lang == "hi":
+        lang_name = "Hindi (हिंदी)"
+        lang_label = HI_DISEASES.get(disease_name, label)
+        script_instruction = (
+            "CRITICAL REQUIREMENT: You MUST write the ENTIRE explanation in Hindi Devanagari script (हिंदी लिपि) only. "
+            "Do NOT write in English or use the English alphabet."
+        )
+    else:
+        lang_name = "English"
+        lang_label = label
+        script_instruction = "Write the explanation in clear, simple spoken English."
+
     system_prompt = (
-        f"You are AgriMitra AI, a compassionate Indian agricultural advisor speaking directly to a farmer. "
-        f"Generate a clear, friendly spoken voice explanation in {lang} (Telugu if 'te', Hindi if 'hi', English if 'en'). "
+        f"You are AgriMitra AI, a compassionate Indian agricultural voice assistant speaking directly to a farmer.\n"
+        f"Generate a clear, friendly spoken voice explanation in {lang_name}.\n"
+        f"{script_instruction}\n"
         f"Include:\n"
-        f"1. Detection: Name of the disease ({label}) and model confidence ({conf_pct}%).\n"
+        f"1. Detection: Name of the disease ({lang_label}) and model confidence ({conf_pct}%).\n"
         f"2. What the image shows / symptoms on the leaf.\n"
         f"3. Practical precautions and remedies to overcome and treat this disease.\n"
-        f"Write 3-4 natural conversational spoken sentences. Do NOT use markdown symbols, stars, hashtags, or bullet points."
+        f"Keep it to 2-3 natural spoken sentences. Do NOT use markdown symbols, stars, hashtags, or bullet points."
     )
 
-    user_msg = f"Disease: {label}, Confidence: {conf_pct}%, Description: {desc}, Symptoms: {symptoms}, Prevention: {prevention}, Remedy: {remedy}"
+    user_msg = f"Disease: {lang_label}, Confidence: {conf_pct}%, Description: {desc}, Symptoms: {symptoms}, Prevention: {prevention}, Remedy: {remedy}"
 
     explanation = ""
     try:
@@ -113,17 +160,17 @@ async def explain_detection(request: Request, body: ExplainDetectionRequest):
         )
     except Exception:
         if lang == "te":
-            explanation = f"మీ వరి ఆకులో {label} {conf_pct} శాతం ఖచ్చితత్వంతో కనుగొనబడింది. ఆకులపై మచ్చలు వ్యాధి లక్షణాలు. నివారణకు సరైన నీటి యాజమాన్యం పాటించండి మరియు తగిన మందులను పిచికారీ చేయండి."
+            explanation = f"మీ వరి పంటలో {TE_DISEASES.get(disease_name, label)} {conf_pct} శాతం ఖచ్చితత్వంతో గుర్తించబడింది. ఆకులపై మచ్చలు కనిపించవచ్చు. నివారణకు సమతుల్య నత్రజని వాడండి, సరైన నీటి యాజమాన్యం పాటించండి మరియు తగిన మందులను పిచికారీ చేయండి."
         elif lang == "hi":
-            explanation = f"आपकी धान की पत्ती में {label} {conf_pct} प्रतिशत सटीकता के साथ पाया गया है। पत्तियों पर धब्बे इसके मुख्य लक्षण हैं। रोकथाम के लिए संतुलित उर्वरक और उचित जल प्रबंधन अपनाएं।"
+            explanation = f"आपकी धान की फसल में {HI_DISEASES.get(disease_name, label)} {conf_pct} प्रतिशत सटीकता के साथ पाया गया है। पत्तियों पर धब्बे इसके लक्षण हैं। रोकथाम के लिए संतुलित उर्वरक दें और उचित जल निकास बनाए रखें।"
         else:
-            explanation = f"Your rice crop has been diagnosed with {label} at {conf_pct}% confidence. The leaf shows visible lesions. To overcome this, ensure proper field drainage and apply recommended treatments."
+            explanation = f"Your rice crop has been diagnosed with {label} at {conf_pct}% confidence. The leaf shows visible symptoms. To overcome this, ensure proper field drainage and apply recommended treatments."
 
     chunks: list[str] = []
     try:
         chunks = await sarvam_service.synthesize(explanation, lang)
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("Sarvam TTS synthesis failed: %s", exc)
 
     return ExplainDetectionResponse(
         explanation_text=explanation,

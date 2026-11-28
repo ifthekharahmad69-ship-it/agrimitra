@@ -134,6 +134,32 @@ export function VoiceExplanationPlayer({ disease, confidence, autoPlay = true }:
     }
   }
 
+  function handleLanguageChange(newLang: Lang) {
+    setActiveLang(newLang);
+    setLang(newLang);
+    const cacheKey = `${disease}-${newLang}`;
+    if (cachedAudios.current[cacheKey]?.audio_chunks_base64?.length) {
+      stopAudio();
+      setExplanation(cachedAudios.current[cacheKey].explanation_text);
+      playAudioChunks(
+        cachedAudios.current[cacheKey].audio_chunks_base64,
+        cachedAudios.current[cacheKey].audio_mime
+      );
+    } else {
+      stopAudio();
+      setLoading(true);
+      explainDetection({ disease, confidence, language: newLang })
+        .then((res) => {
+          cachedAudios.current[cacheKey] = res;
+          setExplanation(res.explanation_text);
+          if (res.audio_chunks_base64?.length) {
+            playAudioChunks(res.audio_chunks_base64, res.audio_mime);
+          }
+        })
+        .finally(() => setLoading(false));
+    }
+  }
+
   return (
     <div className="overflow-hidden rounded-2xl border-2 border-emerald-500/30 bg-gradient-to-r from-emerald-50 via-teal-50 to-green-50 p-4 shadow-sm">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -184,7 +210,7 @@ export function VoiceExplanationPlayer({ disease, confidence, autoPlay = true }:
         <div className="flex items-center gap-1.5 self-start sm:self-center">
           <button
             type="button"
-            onClick={() => setActiveLang("te")}
+            onClick={() => handleLanguageChange("te")}
             className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
               activeLang === "te"
                 ? "bg-emerald-700 text-white shadow-xs"
@@ -195,7 +221,7 @@ export function VoiceExplanationPlayer({ disease, confidence, autoPlay = true }:
           </button>
           <button
             type="button"
-            onClick={() => setActiveLang("hi")}
+            onClick={() => handleLanguageChange("hi")}
             className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
               activeLang === "hi"
                 ? "bg-emerald-700 text-white shadow-xs"
@@ -206,7 +232,7 @@ export function VoiceExplanationPlayer({ disease, confidence, autoPlay = true }:
           </button>
           <button
             type="button"
-            onClick={() => setActiveLang("en")}
+            onClick={() => handleLanguageChange("en")}
             className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
               activeLang === "en"
                 ? "bg-emerald-700 text-white shadow-xs"
