@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { predictImage, sendChat, sendVoice } from "@/services/api";
 import { diseaseLabel, percent } from "@/lib/diseases";
+import { blobToWav16k } from "@/lib/wav";
 import { useLanguage } from "@/components/providers/LanguageProvider";
 import { useAuth } from "@/components/providers/AuthProvider";
 import type { Lang, PredictionResult } from "@/types";
@@ -132,17 +133,30 @@ export default function DashboardPage() {
 
       recorder.onstop = async () => {
         stream.getTracks().forEach((t) => t.stop());
-        const blob = new Blob(audioChunksRef.current, { type: "audio/wav" });
+        const raw = new Blob(audioChunksRef.current, { type: recorder.mimeType || "audio/webm" });
+        if (raw.size < 500) {
+          setIsRecording(false);
+          return;
+        }
         setAudioLoading(true);
         try {
-          const res = await sendVoice(blob, { language: selectedLang });
+          const wav = await blobToWav16k(raw);
+          const res = await sendVoice(wav, { language: selectedLang });
           setAssistantGreeting(res.reply);
           if (res.audio_chunks_base64 && res.audio_chunks_base64.length > 0) {
-            const audio = new Audio(`data:${res.audio_mime};base64,${res.audio_chunks_base64[0]}`);
-            audio.play().catch(() => {});
+            for (const chunk of res.audio_chunks_base64) {
+              const audio = new Audio(`data:${res.audio_mime || "audio/wav"};base64,${chunk}`);
+              await new Promise<void>((resolve) => {
+                audio.onended = () => resolve();
+                audio.onerror = () => resolve();
+                audio.play().catch(() => resolve());
+              });
+            }
           }
-        } catch {
-          setAssistantGreeting("I heard your voice! How can I assist your rice crop today?");
+        } catch (err) {
+          setAssistantGreeting(
+            err instanceof Error ? err.message : "Could not understand audio. Please speak clearly into your mic."
+          );
         } finally {
           setAudioLoading(false);
         }

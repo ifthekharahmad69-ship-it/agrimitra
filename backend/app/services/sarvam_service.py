@@ -19,15 +19,15 @@ def _key() -> str:
     return key
 
 
-async def transcribe(audio: bytes, language: str) -> str:
+async def transcribe(audio: bytes, language: str, filename: str = "speech.wav", content_type: str = "audio/wav") -> str:
     s = get_settings()
     try:
         async with httpx.AsyncClient(timeout=60) as client:
             res = await client.post(
                 f"{BASE}/speech-to-text",
                 headers={"api-subscription-key": _key()},
-                files={"file": ("speech.wav", audio, "audio/wav")},
-                data={"model": s.sarvam_stt_model, "mode": "transcribe", "language_code": SPEECH_CODES[language]},
+                files={"file": (filename, audio, content_type)},
+                data={"model": s.sarvam_stt_model, "mode": "transcribe", "language_code": SPEECH_CODES.get(language, "en-IN")},
             )
     except httpx.HTTPError:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, "The speech service could not be reached.")
