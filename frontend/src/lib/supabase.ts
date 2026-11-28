@@ -1,4 +1,4 @@
-import { createBrowserClient } from "@supabase/ssr";
+import { createClient } from "@supabase/supabase-js";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -13,6 +13,14 @@ let client: SupabaseClient | null = null;
 /** Returns the browser Supabase client, or null when env vars are not set. */
 export function getSupabase(): SupabaseClient | null {
   if (!isSupabaseConfigured) return null;
-  if (!client) client = createBrowserClient(url!, anonKey!);
+  if (!client) {
+    client = createClient(url!, anonKey!, {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true,
+      },
+    });
+  }
   return client;
 }

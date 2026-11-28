@@ -9,14 +9,18 @@ import { ResultView } from "@/components/detect/ResultView";
 import { Button } from "@/components/ui/Button";
 import { Notice } from "@/components/ui/Field";
 import { useLanguage } from "@/components/providers/LanguageProvider";
+import { useAuth } from "@/components/providers/AuthProvider";
 import { predictImage, listCrops } from "@/services/api";
 import type { Crop, PredictionResult } from "@/types";
 
 export default function DetectPage() {
   const router = useRouter();
   const { t } = useLanguage();
+  const { session } = useAuth();
+  const isLoggedIn = Boolean(session);
   const [file, setFile] = useState<File | null>(null);
-  const [save, setSave] = useState(true);
+  // Only save if user is logged in; guests can still scan without saving
+  const [save, setSave] = useState(false);
   const [cropId, setCropId] = useState("");
   const [crops, setCrops] = useState<Crop[]>([]);
   const [progress, setProgress] = useState(0);
@@ -39,12 +43,14 @@ export default function DetectPage() {
 
   async function run(saveNow: boolean) {
     if (!file) return;
+    // Never save if not logged in — backend would 401
+    const shouldSave = saveNow && isLoggedIn;
     setError(null);
     setUploading(true);
     setAnalysing(false);
     setProgress(0);
     try {
-      const res = await predictImage(file, { save: saveNow, cropId: cropId || undefined }, (f) => {
+      const res = await predictImage(file, { save: shouldSave, cropId: cropId || undefined }, (f) => {
         setProgress(f);
         if (f >= 1) {
           setUploading(false);
@@ -74,9 +80,15 @@ export default function DetectPage() {
           knowledge={result.knowledge}
           actions={
             <>
-              <Button onClick={() => run(true)} disabled={uploading || analysing}>
-                {t("common.saveDiagnosis")}
-              </Button>
+              {isLoggedIn ? (
+                <Button onClick={() => run(true)} disabled={uploading || analysing}>
+                  {t("common.saveDiagnosis")}
+                </Button>
+              ) : (
+                <Link href="/login">
+                  <Button>Log in to save</Button>
+                </Link>
+              )}
               <Button variant="secondary" onClick={() => setResult(null)}>
                 Check another leaf
               </Button>
@@ -103,11 +115,22 @@ export default function DetectPage() {
           Photograph one affected leaf. For the best result, use daylight and keep the leaf in focus.
         </p>
       </div>
-      <LeafUploader file={file} onFile={setFile} onSubmit={() => run(save)} uploading={uploading} progress={progress} analysing={analysing}>
+      <LeafUploader file={file} onFile={setFile} onSubmit={() => run(save && isLoggedIn)} uploading={uploading} progress={progress} analysing={analysing}>
         <div className="space-y-3 rounded-xl border border-paddy-100 bg-white p-4">
           <label className="flex min-h-11 items-center gap-3 text-sm text-paddy-900">
-            <input type="checkbox" checked={save} onChange={(e) => setSave(e.target.checked)} className="h-5 w-5 accent-paddy-700" />
+            <input
+              type="checkbox"
+              checked={save && isLoggedIn}
+              onChange={(e) => setSave(e.target.checked)}
+              disabled={!isLoggedIn}
+              className="h-5 w-5 accent-paddy-700 disabled:opacity-40"
+            />
             {t("detect.saveToHistory")}
+            {!isLoggedIn && (
+              <Link href="/login" className="ml-1 font-medium text-paddy-700 underline text-xs">
+                (log in to save)
+              </Link>
+            )}
           </label>
           {crops.length > 0 && save && (
             <label className="block text-sm text-paddy-900">

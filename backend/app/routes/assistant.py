@@ -57,7 +57,8 @@ async def voice(
     det_in = _uuid_or_none(detection_id, "detection id")
 
     transcript = await sarvam_service.transcribe(data, language)
-    reply, conv, _ = await assistant_service.answer(user.id, transcript, language, conv_in, det_in, voice=True)
+    user_id = user.id if user else "guest"
+    reply, conv, _ = await assistant_service.answer(user_id, transcript, language, conv_in, det_in, voice=True)
     chunks = await sarvam_service.synthesize(reply, language)
     return VoiceResponse(
         conversation_id=conv, transcript=transcript, reply=reply, language=language, audio_chunks_base64=chunks
